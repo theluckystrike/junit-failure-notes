@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import type JunitFailureNotesPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -23,7 +23,7 @@ export class JunitFailureNotesSettingTab extends PluginSettingTab {
 		return [
 			{ name: 'Local report limits', desc: '2 MiB, 5,000 cases and 20,000 characters per log. Reports go beside the XML source.' },
 			{ name: 'Saved baseline (Pro)', desc: this.owner.settings.baseline ? `${this.owner.settings.baseline.names.length} failed or errored names from ${this.owner.settings.baseline.source}.` : 'No local baseline saved. Use the Save local baseline command.' },
-			...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
+			{ name: 'Pro catalog value', visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'junit-failure-notes', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
 		];
 	}
 }

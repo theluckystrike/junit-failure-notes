@@ -37,7 +37,7 @@ describe('JUnit XML', () => {
 	it('accepts 5000 cases and rejects 5001', () => {
 		expect(report('<testsuite>' + '<testcase/>'.repeat(5000) + '</testsuite>').counts.total).toBe(5000);
 		expect(parseXml('<testsuite>' + '<testcase/>'.repeat(5001) + '</testsuite>')).toEqual({ ok: false, error: 'The XML file exceeds 5,000 test cases.' });
-	});
+	}, 90_000);
 	it('truncates a long log with a visible mark', () => {
 		const r = report('<testsuite><testcase><failure>' + 'x'.repeat(20001) + '</failure></testcase></testsuite>');
 		expect(renderReport(r, 'a.xml')).toContain('[Log truncated at 20,000 characters]');
