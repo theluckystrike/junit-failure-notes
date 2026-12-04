@@ -41,8 +41,10 @@ export default class JunitFailureNotesPlugin extends Plugin {
 	}
 	onunload(): void {
 		this.stopped = true;
-		for (const modal of this.dialogs) modal.close();
+		for (const modal of [...this.dialogs]) modal.close();
 		this.dialogs.clear();
+		this.pro = null;
+		this.settingTab = null;
 		resetPro();
 	}
 	async loadSettings(): Promise<void> { this.settings = normalizeSettings(await this.loadData() as unknown); }
@@ -54,9 +56,10 @@ export default class JunitFailureNotesPlugin extends Plugin {
 		if (!isPro()) throw new Error(proText('This is a pro feature.'));
 	}
 	async readReport(path: string): Promise<Report> {
+		if (typeof path !== 'string' || !path.trim()) throw new Error('Select an XML file in the vault.');
 		const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
 		if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'xml') throw new Error('Select an XML file in the vault.');
-		if (file.stat.size > MAX_BYTES) throw new Error('The XML file exceeds 2 MiB.');
+		if (!Number.isFinite(file.stat.size) || file.stat.size > MAX_BYTES) throw new Error('The XML file exceeds 2 MiB.');
 		const parsed = parseXml(await this.app.vault.read(file));
 		if (!parsed.ok) throw new Error(parsed.error);
 		return parsed.report;

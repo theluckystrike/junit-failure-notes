@@ -7,9 +7,9 @@ import { helloSettingItems } from './hello/settings';
 export interface JunitFailureNotesSettings { baseline: { source: string; names: string[] } | null }
 export const DEFAULT_SETTINGS: JunitFailureNotesSettings = { baseline: null };
 export function normalizeSettings(saved: unknown): JunitFailureNotesSettings {
-	if (!saved || typeof saved !== 'object' || !('baseline' in saved)) return { baseline: null };
+	if (!saved || typeof saved !== 'object' || Array.isArray(saved) || !('baseline' in saved)) return { baseline: null };
 	const b = saved.baseline;
-	if (!b || typeof b !== 'object' || !('source' in b) || typeof b.source !== 'string' || !('names' in b) || !Array.isArray(b.names)) return { baseline: null };
+	if (!b || typeof b !== 'object' || Array.isArray(b) || !('source' in b) || typeof b.source !== 'string' || !('names' in b) || !Array.isArray(b.names)) return { baseline: null };
 	return { baseline: { source: b.source, names: b.names.filter((name): name is string => typeof name === 'string').slice(0, 5000) } };
 }
 export class JunitFailureNotesSettingTab extends PluginSettingTab {

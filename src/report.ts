@@ -16,29 +16,35 @@ export interface Report {
 export type ParseResult = { ok: true; report: Report } | { ok: false; error: string };
 
 export function checkLimits(bytes: number, cases: number): string | null {
+	if (!Number.isFinite(bytes) || bytes < 0) return 'The XML file size is invalid.';
 	if (bytes > MAX_BYTES) return 'The XML file exceeds 2 MiB.';
+	if (!Number.isFinite(cases) || cases < 0) return 'The test case count is invalid.';
 	if (cases > MAX_CASES) return 'The XML file exceeds 5,000 test cases.';
 	return null;
 }
 
 export function shorten(text: string): string {
-	return text.length > MAX_LOG ? text.slice(0, MAX_LOG) + '\n[Log truncated at 20,000 characters]' : text;
+	const value = typeof text === 'string' ? text : '';
+	return value.length > MAX_LOG ? value.slice(0, MAX_LOG) + '\n[Log truncated at 20,000 characters]' : value;
 }
 
 /** The text stays literal in Markdown, including a supplied fence or image. */
 export function fence(text: string): string {
-	text = text.replace(/\r\n?/g, '\n');
-	const longest = (text.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+	const value = (typeof text === 'string' ? text : '').replace(/\r\n?/g, '\n');
+	const longest = (value.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
 	const marker = '`'.repeat(Math.max(3, longest + 1));
-	return `${marker}text\n${text}\n${marker}`;
+	return `${marker}text\n${value}\n${marker}`;
 }
 
 export function parseXml(xml: string): ParseResult {
+	if (typeof xml !== 'string') return { ok: false, error: 'The XML is malformed.' };
 	const sizeError = checkLimits(new TextEncoder().encode(xml).byteLength, 0);
 	if (sizeError) return { ok: false, error: sizeError };
-	const markup = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>/g, ' ');
+	const cleaned = xml.replace(/^\uFEFF/, '');
+	if (!cleaned.trim()) return { ok: false, error: 'The XML is malformed.' };
+	const markup = cleaned.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>/g, ' ');
 	if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(markup)) return { ok: false, error: 'DOCTYPE and ENTITY declarations are not supported.' };
-	const document = new DOMParser().parseFromString(xml, 'application/xml');
+	const document = new DOMParser().parseFromString(cleaned, 'application/xml');
 	if (document.getElementsByTagName('parsererror').length || !document.documentElement) return { ok: false, error: 'The XML is malformed.' };
 	const root = document.documentElement;
 	if (root.namespaceURI || Array.from(document.getElementsByTagName('*')).some((el) => el.namespaceURI || el.prefix || Array.from(el.attributes).some((a) => a.name === 'xmlns' || a.name.startsWith('xmlns:')))) {
@@ -73,7 +79,11 @@ export function parseXml(xml: string): ParseResult {
 	for (const suite of suites) {
 		const declared = suite.getAttribute('tests');
 		const actual = suiteCounts.get(suite) ?? 0;
-		if (declared !== null && Number(declared) !== actual) report.warnings.push(`Declared count differs: suite ${suite.getAttribute('name') ?? '(unnamed)'} declares ${declared}; actual ${actual}.`);
+		if (declared !== null) {
+			const trimmed = declared.trim();
+			const parsedDeclared = trimmed ? Number(trimmed) : Number.NaN;
+			if (!Number.isFinite(parsedDeclared) || parsedDeclared !== actual) report.warnings.push(`Declared count differs: suite ${suite.getAttribute('name') ?? '(unnamed)'} declares ${declared}; actual ${actual}.`);
+		}
 	}
 	for (const el of elements) {
 		const children = Array.from(el.children);
@@ -98,20 +108,26 @@ export function failedNames(report: Report): string[] {
 }
 
 export function compareNames(current: string[], baseline: string[]): { added: string[]; resolved: string[]; retained: string[] } {
+	const cur = Array.isArray(current) ? current : [];
+	const base = Array.isArray(baseline) ? baseline : [];
+	const curSet = new Set(cur);
+	const baseSet = new Set(base);
 	return {
-		added: current.filter((name) => !baseline.includes(name)),
-		resolved: baseline.filter((name) => !current.includes(name)),
-		retained: current.filter((name) => baseline.includes(name)),
+		added: cur.filter((name) => !baseSet.has(name)),
+		resolved: base.filter((name) => !curSet.has(name)),
+		retained: cur.filter((name) => baseSet.has(name)),
 	};
 }
 
 /** File names are encoded in a Markdown link so punctuation cannot add an embed. */
 export function sourceLink(path: string): string {
-	return `[Source XML](<${path.split('/').map((part) => encodeURIComponent(part)).join('/')}>)`;
+	const normalized = (typeof path === 'string' ? path : '').replace(/\\/g, '/');
+	return `[Source XML](<${normalized.split('/').map((part) => encodeURIComponent(part)).join('/')}>)`;
 }
 
 export function nextReportPath(source: string, exists: (path: string) => boolean): string {
-	const stem = source.replace(/\.xml$/i, '') + ' JUnit report';
+	const normalized = (typeof source === 'string' ? source : '').replace(/\\/g, '/');
+	const stem = normalized.replace(/\.xml$/i, '') + ' JUnit report';
 	let path = stem + '.md';
 	let n = 2;
 	while (exists(path)) path = `${stem} ${n++}.md`;
@@ -120,7 +136,8 @@ export function nextReportPath(source: string, exists: (path: string) => boolean
 
 /** A portable path check for a saved list of occupied vault paths. */
 export function numberedReportPath(source: string, occupied: string[]): string {
-	return nextReportPath(source, (path) => occupied.includes(path));
+	const occupiedSet = new Set(Array.isArray(occupied) ? occupied.map((p) => (typeof p === 'string' ? p.replace(/\\/g, '/') : '')) : []);
+	return nextReportPath(source, (path) => occupiedSet.has(path));
 }
 
 export function renderReport(report: Report, source: string, baseline?: { source: string; names: string[] }): string {

@@ -60,4 +60,15 @@ describe('Vault reports', () => {
 		expect(result.created).toHaveLength(2); expect(result.errors).toHaveLength(1);
 		expect(app.vault.getAbstractFileByPath('other/test JUnit report.md')).toBeNull();
 	});
+	it('clears state on repeated onunload, rejects array settings, and guards empty paths', async () => {
+		const { plugin } = setup();
+		await plugin.onload();
+		expect(normalizeSettings(['bad'])).toEqual(DEFAULT_SETTINGS);
+		expect(normalizeSettings({ baseline: ['bad'] })).toEqual(DEFAULT_SETTINGS);
+		await expect(plugin.readReport('')).rejects.toThrow('Select an XML file');
+		plugin.onunload();
+		expect(plugin.pro).toBeNull();
+		expect(() => plugin.onunload()).not.toThrow();
+		await expect(plugin.createReport('ci/result.xml', false, false)).rejects.toThrow('not loaded');
+	});
 });

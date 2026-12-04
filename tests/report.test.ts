@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseXml, renderReport, shorten, fence, checkLimits, compareNames, nextReportPath, failedNames, sourceLink } from '../src/report';
+import { parseXml, renderReport, shorten, fence, checkLimits, compareNames, nextReportPath, numberedReportPath, failedNames, sourceLink } from '../src/report';
 
 function report(xml: string) {
 	const parsed = parseXml(xml);
@@ -51,5 +51,27 @@ describe('JUnit XML', () => {
 		const r = report('<testsuite><testcase classname="A" name="x"><failure/></testcase><testcase classname="B" name="x"><error/></testcase><testcase classname="A" name="x"><failure/></testcase></testsuite>');
 		expect(failedNames(r)).toEqual(['["A","x"]', '["B","x"]']);
 		expect(compareNames(['new', 'same'], ['old', 'same'])).toEqual({ added: ['new'], resolved: ['old'], retained: ['same'] });
+	});
+	it('handles UTF-8 BOM, CRLF, empty/non-string XML, and blank declared counts', () => {
+		const r = report('\uFEFF<?xml version="1.0" encoding="UTF-8"?>\r\n<testsuite tests="1">\r\n<testcase name="win"/>\r\n</testsuite>\r\n');
+		expect(r.counts).toEqual({ total: 1, passed: 1, failed: 0, errored: 0, skipped: 0 });
+		expect(parseXml(null as unknown as string)).toEqual({ ok: false, error: 'The XML is malformed.' });
+		expect(parseXml('   \r\n  ')).toEqual({ ok: false, error: 'The XML is malformed.' });
+		expect(report('<testsuite tests="   "/>').warnings).toHaveLength(1);
+	});
+	it('rejects NaN and negative limits and guards non-string helpers', () => {
+		expect(checkLimits(Number.NaN, 0)).toContain('invalid');
+		expect(checkLimits(-1, 0)).toContain('invalid');
+		expect(checkLimits(0, Number.NaN)).toContain('invalid');
+		expect(checkLimits(0, -5)).toContain('invalid');
+		expect(shorten(null as unknown as string)).toBe('');
+		expect(fence(null as unknown as string)).toBe('```text\n\n```');
+		expect(compareNames(null as unknown as string[], ['a'])).toEqual({ added: [], resolved: ['a'], retained: [] });
+	});
+	it('normalizes Windows paths in sourceLink, nextReportPath, and numberedReportPath', () => {
+		expect(sourceLink('ci\\sub\\result.xml')).toBe('[Source XML](<ci/sub/result.xml>)');
+		expect(nextReportPath('ci\\tests.XML', (p) => p === 'ci/tests JUnit report.md')).toBe('ci/tests JUnit report 2.md');
+		expect(numberedReportPath('ci\\tests.xml', ['ci\\tests JUnit report.md'])).toBe('ci/tests JUnit report 2.md');
+		expect(numberedReportPath('ci/tests.xml', null as unknown as string[])).toBe('ci/tests JUnit report.md');
 	});
 });
